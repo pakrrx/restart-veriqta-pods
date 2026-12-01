@@ -1,0 +1,42 @@
+name: Restart veriqta pods
+
+# Manual trigger only, so pods are never restarted by accident on a push.
+on:
+  workflow_dispatch:
+
+jobs:
+  restart:
+    # The cluster is a local kind cluster on this machine, so the job must run on a
+    # self-hosted runner installed on this machine. GitHub-hosted runners cannot reach it.
+    runs-on: self-hosted
+    env:
+      NAMESPACE: veriqta
+    steps:
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v4
+
+      - name: Configure kubeconfig
+        run: |
+          mkdir -p "$HOME/.kube"
+          echo "${{ secrets.KUBECONFIG_VERIQTA }}" | base64 -d > "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
+
+      - name: Show current pods
+        run: kubectl get pods -n "$NAMESPACE" -o wide
+
+      - name: Restart all deployments, statefulsets and daemonsets
+        run: |
+          for res in $(kubectl get deploy,sts,ds -n "$NAMESPACE" -o name); do
+            echo "Restarting $res"
+            kubectl rollout restart "$res" -n "$NAMESPACE"
+          done
+
+      - name: Wait for rollouts to finish
+        run: |
+          for res in $(kubectl get deploy,sts,ds -n "$NAMESPACE" -o name); do
+            kubectl rollout status "$res" -n "$NAMESPACE" --timeout=300s
+          done
+
+      - name: Show pods after restart
+        if: always()
+        run: kubectl get pods -n "$NAMESPACE" -o wide
