@@ -1,8 +1,20 @@
 name: Restart veriqta pods
 
+run-name: Restart pods in ${{ inputs.cluster }} cluster
+
 # Manual trigger only, so pods are never restarted by accident on a push.
 on:
   workflow_dispatch:
+    inputs:
+      cluster:
+        description: Cluster to restart the veriqta pods on
+        type: choice
+        required: true
+        default: veriqta
+        options:
+          - veriqta
+          # Add more cluster names here, and a matching case entry in the
+          # "Configure kubeconfig" step below.
 
 jobs:
   restart:
@@ -16,9 +28,16 @@ jobs:
         uses: azure/setup-kubectl@v4
 
       - name: Configure kubeconfig
+        env:
+          CLUSTER: ${{ inputs.cluster }}
+          KUBECONFIG_VERIQTA: ${{ secrets.KUBECONFIG_VERIQTA }}
         run: |
           mkdir -p "$HOME/.kube"
-          echo "${{ secrets.KUBECONFIG_VERIQTA }}" | base64 -d > "$HOME/.kube/config"
+          case "$CLUSTER" in
+            veriqta) KC="$KUBECONFIG_VERIQTA" ;;
+            *) echo "No kubeconfig secret mapped for cluster '$CLUSTER'"; exit 1 ;;
+          esac
+          echo "$KC" | base64 -d > "$HOME/.kube/config"
           chmod 600 "$HOME/.kube/config"
 
       - name: Show current pods
