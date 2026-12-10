@@ -73,9 +73,11 @@ const levels=[
  {s:{x:60,y:340,a:0},p:{x:520,y:150,w:34,h:64},
   o:[{x:482,y:150,w:34,h:64},{x:558,y:150,w:34,h:64},{x:200,y:120,w:20,h:200}]}
 ];
-const COLORS=['#3b82f6','#f59e0b','#10b981','#a855f7','#ec4899'];
 const keys={};let L=0,car,crashes=0,hold=0,msg='',t0=0,done=false,trail=[],parts=[];
 let best={};try{best=JSON.parse(localStorage.getItem('parkingBest')||'{}')}catch(e){best={}}
+// Shared best times from the Java servlet (api/best). Relative URL works under any context path.
+fetch('api/best',{cache:'no-store'}).then(r=>r.json()).then(s=>{for(const k in s){if(best[k]==null||s[k]<best[k])best[k]=s[k]}}).catch(()=>{});
+function saveBest(i,secs){fetch('api/best',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({level:i,secs:secs})}).catch(()=>{})}
 
 addEventListener('keydown',e=>{
   if(e.key.indexOf('Arrow')===0){keys[e.key]=true;e.preventDefault()}
@@ -122,6 +124,7 @@ function step(){
         const secs=Math.floor((performance.now()-t0)/1000);
         if(best[L]==null||secs<best[L]){best[L]=secs;try{localStorage.setItem('parkingBest',JSON.stringify(best))}catch(e){}}
         burst(car.x,car.y,'#3ddc84',70);
+        saveBest(L,secs);
         if(L<levels.length-1){say('Level complete!');load(L+1)}
         else{done=true;say('All levels complete!')}
       }
@@ -165,18 +168,45 @@ function drawPillar(r){
   g.fillStyle=pg;rr(r.x,r.y,r.w,r.h,6);g.fill();
   g.fillStyle='rgba(0,0,0,.25)';g.fillRect(r.x+r.w,r.y+6,3,r.h-6);
 }
-function drawParkedCar(r,col){
-  g.fillStyle='rgba(0,0,0,.3)';rr(r.x+3,r.y+3,r.w,r.h,9);g.fill();
-  g.fillStyle=col;rr(r.x,r.y,r.w,r.h,9);g.fill();
-  g.fillStyle='rgba(0,0,0,.25)';rr(r.x+r.w-8,r.y+4,6,r.h-8,3);g.fill();
-  g.fillStyle='rgba(190,225,255,.75)';rr(r.x+6,r.y+r.h*0.2,r.w-12,r.h*0.22,5);g.fill();
-  g.fillStyle='rgba(190,225,255,.5)';rr(r.x+6,r.y+r.h*0.62,r.w-12,r.h*0.16,5);g.fill();
-  g.fillStyle='rgba(255,255,255,.18)';g.fillRect(r.x+4,r.y+4,3,r.h-8);
+// Vintage car: maroon body, cream fenders and roof, chrome grille, round headlights.
+function drawVintageCar(r){
+  const x=r.x,y=r.y,w=r.w,h=r.h;
+  g.fillStyle='rgba(0,0,0,.3)';rr(x+3,y+3,w,h,12);g.fill();
+  g.fillStyle='#141414';
+  [[x-3,y+9],[x+w-5,y+9],[x-3,y+h-19],[x+w-5,y+h-19]].forEach(p=>{rr(p[0],p[1],8,12,3);g.fill()});
+  const bg=g.createLinearGradient(x,0,x+w,0);bg.addColorStop(0,'#6e2a22');bg.addColorStop(.5,'#b34a3c');bg.addColorStop(1,'#6e2a22');
+  g.fillStyle=bg;rr(x,y,w,h,12);g.fill();
+  g.fillStyle='#efe3c6';rr(x+2,y+5,w-4,9,4);g.fill();
+  rr(x+2,y+h-14,w-4,9,4);g.fill();
+  g.fillStyle='#d9dde6';rr(x+9,y+1,w-18,4,2);g.fill();
+  g.fillStyle='#fff3b0';g.beginPath();g.arc(x+6,y+5,2.6,0,Math.PI*2);g.arc(x+w-6,y+5,2.6,0,Math.PI*2);g.fill();
+  g.fillStyle='rgba(190,225,255,.85)';rr(x+6,y+16,w-12,10,3);g.fill();
+  g.fillStyle='#efe3c6';rr(x+5,y+28,w-10,18,6);g.fill();
+  g.fillStyle='#d9dde6';rr(x+6,y+h-3,w-12,2,1);g.fill();
+  g.fillStyle='#e53935';g.fillRect(x+2,y+h-7,3,2);g.fillRect(x+w-5,y+h-7,3,2);
+}
+// Off-road jeep: olive body, louvred hood, roll cage, big tyres and a spare on the back.
+function drawJeep(r){
+  const x=r.x,y=r.y,w=r.w,h=r.h;
+  g.fillStyle='rgba(0,0,0,.3)';rr(x+3,y+3,w,h,6);g.fill();
+  g.fillStyle='#1b1b1b';
+  [[x-4,y+8],[x+w-6,y+8],[x-4,y+h-24],[x+w-6,y+h-24]].forEach(p=>{rr(p[0],p[1],10,16,3);g.fill()});
+  g.fillStyle='#5f6e33';rr(x,y,w,h,5);g.fill();
+  g.fillStyle='#4a5728';rr(x+3,y+3,w-6,17,3);g.fill();
+  g.fillStyle='#2a2f18';for(let k=0;k<4;k++)g.fillRect(x+7+k*5,y+7,2,9);
+  g.fillStyle='#ffe98a';g.fillRect(x+2,y+2,3,3);g.fillRect(x+w-5,y+2,3,3);
+  g.fillStyle='rgba(190,225,255,.8)';rr(x+5,y+22,w-10,8,2);g.fill();
+  g.fillStyle='#6f7e3d';g.fillRect(x+7,y+34,w-14,16);
+  g.strokeStyle='#1a1a1a';g.lineWidth=2;g.strokeRect(x+5,y+32,w-10,20);
+  g.fillStyle='#1b1b1b';g.beginPath();g.arc(x+w/2,y+h-7,6,0,Math.PI*2);g.fill();
+  g.fillStyle='#9aa0aa';g.beginPath();g.arc(x+w/2,y+h-7,3,0,Math.PI*2);g.fill();
+  g.fillStyle='#c62828';g.fillRect(x+2,y+h-14,3,3);g.fillRect(x+w-5,y+h-14,3,3);
 }
 function drawObstacle(r,i){
   if(r.h<=20&&r.w>r.h)drawBarrier(r);
   else if(r.w<=24&&r.h>r.w)drawPillar(r);
-  else drawParkedCar(r,COLORS[i%COLORS.length]);
+  else if(i%2===0)drawVintageCar(r);
+  else drawJeep(r);
 }
 function drawCar(){
   g.save();g.translate(car.x+2,car.y+3);g.rotate(car.a);
